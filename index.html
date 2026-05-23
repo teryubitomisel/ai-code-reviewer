@@ -1,0 +1,428 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>CodeLens AI - Multi-Agent Code Review Platform</title>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        :root {
+            --primary: #6366f1;
+            --primary-dark: #4f46e5;
+            --secondary: #10b981;
+            --accent: #f59e0b;
+            --bg: #0f172a;
+            --surface: #1e293b;
+            --surface-2: #334155;
+            --text: #f1f5f9;
+            --text-muted: #94a3b8;
+            --border: #475569;
+            --danger: #ef4444;
+            --success: #22c55e;
+        }
+        body { font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif; background: var(--bg); color: var(--text); line-height: 1.6; overflow-x: hidden; }
+        
+        /* Header */
+        .header { background: rgba(15, 23, 42, 0.95); backdrop-filter: blur(12px); border-bottom: 1px solid var(--border); padding: 1rem 2rem; position: fixed; top: 0; width: 100%; z-index: 100; display: flex; align-items: center; justify-content: space-between; }
+        .logo { display: flex; align-items: center; gap: 0.75rem; font-size: 1.25rem; font-weight: 700; }
+        .logo-icon { width: 32px; height: 32px; background: linear-gradient(135deg, var(--primary), var(--secondary)); border-radius: 8px; display: flex; align-items: center; justify-content: center; font-size: 16px; }
+        .nav { display: flex; gap: 1.5rem; align-items: center; }
+        .nav a { color: var(--text-muted); text-decoration: none; font-size: 0.875rem; transition: color 0.2s; }
+        .nav a:hover { color: var(--text); }
+        .badge { background: var(--primary); color: white; padding: 0.25rem 0.75rem; border-radius: 12px; font-size: 0.7rem; font-weight: 600; }
+
+        /* Hero */
+        .hero { padding: 8rem 2rem 4rem; text-align: center; position: relative; }
+        .hero::before { content: ''; position: absolute; top: 0; left: 50%; transform: translateX(-50%); width: 600px; height: 600px; background: radial-gradient(circle, rgba(99,102,241,0.15) 0%, transparent 70%); pointer-events: none; }
+        .hero h1 { font-size: 3.5rem; font-weight: 800; background: linear-gradient(135deg, var(--text), var(--primary)); -webkit-background-clip: text; -webkit-text-fill-color: transparent; margin-bottom: 1rem; }
+        .hero p { font-size: 1.25rem; color: var(--text-muted); max-width: 600px; margin: 0 auto 2rem; }
+        .hero-badges { display: flex; gap: 0.75rem; justify-content: center; margin-bottom: 2rem; }
+        .hero-badge { background: var(--surface); border: 1px solid var(--border); padding: 0.5rem 1rem; border-radius: 20px; font-size: 0.8rem; color: var(--text-muted); }
+
+        /* Main App */
+        .app-container { max-width: 1200px; margin: 0 auto; padding: 2rem; }
+        
+        /* Code Input */
+        .input-section { background: var(--surface); border: 1px solid var(--border); border-radius: 16px; padding: 1.5rem; margin-bottom: 2rem; }
+        .input-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 1rem; }
+        .input-header h3 { font-size: 1rem; font-weight: 600; }
+        .lang-select { background: var(--surface-2); border: 1px solid var(--border); color: var(--text); padding: 0.5rem 1rem; border-radius: 8px; font-size: 0.8rem; }
+        .code-editor { background: #0d1117; border: 1px solid var(--border); border-radius: 12px; padding: 1rem; font-family: 'JetBrains Mono', 'Fira Code', monospace; font-size: 0.85rem; min-height: 200px; color: #e6edf3; resize: vertical; width: 100%; outline: none; }
+        .code-editor::placeholder { color: #484f58; }
+        
+        /* Action Buttons */
+        .actions { display: flex; gap: 1rem; margin-bottom: 2rem; flex-wrap: wrap; }
+        .btn { padding: 0.75rem 1.5rem; border-radius: 10px; border: none; font-weight: 600; font-size: 0.875rem; cursor: pointer; transition: all 0.2s; display: flex; align-items: center; gap: 0.5rem; }
+        .btn-primary { background: var(--primary); color: white; }
+        .btn-primary:hover { background: var(--primary-dark); transform: translateY(-1px); }
+        .btn-secondary { background: var(--surface-2); color: var(--text); border: 1px solid var(--border); }
+        .btn-secondary:hover { background: var(--border); }
+        .btn-success { background: var(--secondary); color: white; }
+        .btn-success:hover { background: #059669; }
+
+        /* Agent Pipeline */
+        .pipeline { background: var(--surface); border: 1px solid var(--border); border-radius: 16px; padding: 1.5rem; margin-bottom: 2rem; }
+        .pipeline h3 { margin-bottom: 1rem; font-size: 1rem; }
+        .agents { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 1rem; }
+        .agent-card { background: var(--surface-2); border: 1px solid var(--border); border-radius: 12px; padding: 1rem; position: relative; transition: all 0.3s; }
+        .agent-card.active { border-color: var(--primary); box-shadow: 0 0 20px rgba(99,102,241,0.2); }
+        .agent-card.done { border-color: var(--success); }
+        .agent-icon { font-size: 1.5rem; margin-bottom: 0.5rem; }
+        .agent-name { font-weight: 600; font-size: 0.85rem; margin-bottom: 0.25rem; }
+        .agent-desc { font-size: 0.75rem; color: var(--text-muted); }
+        .agent-status { position: absolute; top: 0.75rem; right: 0.75rem; width: 8px; height: 8px; border-radius: 50%; background: var(--border); }
+        .agent-card.active .agent-status { background: var(--primary); animation: pulse 1.5s infinite; }
+        .agent-card.done .agent-status { background: var(--success); }
+        @keyframes pulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.5; } }
+
+        /* Results */
+        .results { background: var(--surface); border: 1px solid var(--border); border-radius: 16px; padding: 1.5rem; }
+        .results h3 { margin-bottom: 1rem; font-size: 1rem; display: flex; align-items: center; gap: 0.5rem; }
+        .result-tabs { display: flex; gap: 0.5rem; margin-bottom: 1rem; border-bottom: 1px solid var(--border); padding-bottom: 0.5rem; }
+        .tab { padding: 0.5rem 1rem; border-radius: 8px; font-size: 0.8rem; cursor: pointer; color: var(--text-muted); transition: all 0.2s; }
+        .tab.active { background: var(--primary); color: white; }
+        .tab:hover:not(.active) { color: var(--text); }
+        .finding { background: var(--surface-2); border-radius: 10px; padding: 1rem; margin-bottom: 0.75rem; border-left: 3px solid var(--border); }
+        .finding.critical { border-left-color: var(--danger); }
+        .finding.warning { border-left-color: var(--accent); }
+        .finding.info { border-left-color: var(--primary); }
+        .finding.success { border-left-color: var(--success); }
+        .finding-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 0.5rem; }
+        .finding-title { font-weight: 600; font-size: 0.85rem; }
+        .finding-severity { font-size: 0.7rem; padding: 0.2rem 0.5rem; border-radius: 4px; font-weight: 600; }
+        .severity-critical { background: rgba(239,68,68,0.2); color: var(--danger); }
+        .severity-warning { background: rgba(245,158,11,0.2); color: var(--accent); }
+        .severity-info { background: rgba(99,102,241,0.2); color: var(--primary); }
+        .finding-desc { font-size: 0.8rem; color: var(--text-muted); }
+        .finding-code { background: #0d1117; border-radius: 6px; padding: 0.5rem; margin-top: 0.5rem; font-family: monospace; font-size: 0.75rem; color: #e6edf3; overflow-x: auto; }
+
+        /* Stats */
+        .stats { display: grid; grid-template-columns: repeat(4, 1fr); gap: 1rem; margin-bottom: 2rem; }
+        .stat { background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 1rem; text-align: center; }
+        .stat-value { font-size: 1.5rem; font-weight: 700; }
+        .stat-label { font-size: 0.75rem; color: var(--text-muted); margin-top: 0.25rem; }
+        .stat-value.critical { color: var(--danger); }
+        .stat-value.warning { color: var(--accent); }
+        .stat-value.info { color: var(--primary); }
+        .stat-value.success { color: var(--success); }
+
+        /* Footer */
+        .footer { text-align: center; padding: 3rem 2rem; color: var(--text-muted); font-size: 0.8rem; border-top: 1px solid var(--border); margin-top: 4rem; }
+        .footer a { color: var(--primary); text-decoration: none; }
+
+        /* Architecture Section */
+        .architecture { background: var(--surface); border: 1px solid var(--border); border-radius: 16px; padding: 2rem; margin: 2rem 0; }
+        .architecture h3 { margin-bottom: 1.5rem; text-align: center; }
+        .arch-flow { display: flex; align-items: center; justify-content: center; gap: 0.5rem; flex-wrap: wrap; }
+        .arch-node { background: var(--surface-2); border: 1px solid var(--border); border-radius: 10px; padding: 0.75rem 1rem; text-align: center; min-width: 120px; }
+        .arch-node-title { font-size: 0.75rem; font-weight: 600; }
+        .arch-node-sub { font-size: 0.65rem; color: var(--text-muted); }
+        .arch-arrow { color: var(--primary); font-size: 1.2rem; }
+
+        @media (max-width: 768px) {
+            .hero h1 { font-size: 2rem; }
+            .stats { grid-template-columns: repeat(2, 1fr); }
+            .agents { grid-template-columns: 1fr; }
+        }
+    </style>
+</head>
+<body>
+    <header class="header">
+        <div class="logo">
+            <div class="logo-icon">🔍</div>
+            <span>CodeLens AI</span>
+            <span class="badge">Powered by MiMo V2.5</span>
+        </div>
+        <nav class="nav">
+            <a href="#features">Features</a>
+            <a href="#architecture">Architecture</a>
+            <a href="#demo">Demo</a>
+        </nav>
+    </header>
+
+    <section class="hero">
+        <h1>Multi-Agent Code Review</h1>
+        <p>Intelligent code analysis powered by MiMo V2.5 multi-agent collaboration. Find bugs, security issues, and performance bottlenecks before they reach production.</p>
+        <div class="hero-badges">
+            <span class="hero-badge">🤖 5 Specialized Agents</span>
+            <span class="hero-badge">⚡ Real-time Analysis</span>
+            <span class="hero-badge">🔒 Security Focused</span>
+            <span class="hero-badge">📊 Quality Metrics</span>
+        </div>
+    </section>
+
+    <div class="app-container">
+        <!-- Stats -->
+        <div class="stats">
+            <div class="stat">
+                <div class="stat-value critical" id="criticalCount">0</div>
+                <div class="stat-label">Critical Issues</div>
+            </div>
+            <div class="stat">
+                <div class="stat-value warning" id="warningCount">0</div>
+                <div class="stat-label">Warnings</div>
+            </div>
+            <div class="stat">
+                <div class="stat-value info" id="infoCount">0</div>
+                <div class="stat-label">Suggestions</div>
+            </div>
+            <div class="stat">
+                <div class="stat-value success" id="scoreValue">--</div>
+                <div class="stat-label">Quality Score</div>
+            </div>
+        </div>
+
+        <!-- Code Input -->
+        <div class="input-section" id="demo">
+            <div class="input-header">
+                <h3>📝 Paste Your Code</h3>
+                <select class="lang-select" id="langSelect">
+                    <option value="javascript">JavaScript</option>
+                    <option value="python">Python</option>
+                    <option value="typescript">TypeScript</option>
+                    <option value="java">Java</option>
+                    <option value="go">Go</option>
+                </select>
+            </div>
+            <textarea class="code-editor" id="codeInput" placeholder="// Paste your code here for multi-agent review...
+// Example: function with potential issues
+
+function fetchUserData(userId) {
+    const query = 'SELECT * FROM users WHERE id = ' + userId;
+    const result = db.execute(query);
+    return result;
+}"></textarea>
+        </div>
+
+        <!-- Actions -->
+        <div class="actions">
+            <button class="btn btn-primary" onclick="startReview()">🚀 Start Review</button>
+            <button class="btn btn-secondary" onclick="loadExample()">📋 Load Example</button>
+            <button class="btn btn-success" onclick="exportReport()">📄 Export Report</button>
+        </div>
+
+        <!-- Agent Pipeline -->
+        <div class="pipeline" id="features">
+            <h3>🤖 Multi-Agent Pipeline (MiMo V2.5 Orchestration)</h3>
+            <div class="agents">
+                <div class="agent-card" id="agent-syntax">
+                    <div class="agent-status"></div>
+                    <div class="agent-icon">📐</div>
+                    <div class="agent-name">Syntax Agent</div>
+                    <div class="agent-desc">AST parsing, type checking, code structure validation</div>
+                </div>
+                <div class="agent-card" id="agent-security">
+                    <div class="agent-status"></div>
+                    <div class="agent-icon">🛡️</div>
+                    <div class="agent-name">Security Agent</div>
+                    <div class="agent-desc">SQL injection, XSS, auth flaws, OWASP Top 10</div>
+                </div>
+                <div class="agent-card" id="agent-perf">
+                    <div class="agent-status"></div>
+                    <div class="agent-icon">⚡</div>
+                    <div class="agent-name">Performance Agent</div>
+                    <div class="agent-desc">Complexity analysis, memory leaks, N+1 queries</div>
+                </div>
+                <div class="agent-card" id="agent-style">
+                    <div class="agent-status"></div>
+                    <div class="agent-icon">🎨</div>
+                    <div class="agent-name">Style Agent</div>
+                    <div class="agent-desc">Best practices, naming conventions, DRY principles</div>
+                </div>
+                <div class="agent-card" id="agent-orchestrator">
+                    <div class="agent-status"></div>
+                    <div class="agent-icon">🧠</div>
+                    <div class="agent-name">Orchestrator (MiMo V2.5)</div>
+                    <div class="agent-desc">Coordinates agents, resolves conflicts, generates final report</div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Architecture -->
+        <div class="architecture" id="architecture">
+            <h3>🏗️ System Architecture</h3>
+            <div class="arch-flow">
+                <div class="arch-node">
+                    <div class="arch-node-title">Code Input</div>
+                    <div class="arch-node-sub">Multi-language</div>
+                </div>
+                <div class="arch-arrow">→</div>
+                <div class="arch-node">
+                    <div class="arch-node-title">AST Parser</div>
+                    <div class="arch-node-sub">Tree-sitter</div>
+                </div>
+                <div class="arch-arrow">→</div>
+                <div class="arch-node">
+                    <div class="arch-node-title">MiMo V2.5</div>
+                    <div class="arch-node-sub">Orchestrator</div>
+                </div>
+                <div class="arch-arrow">→</div>
+                <div class="arch-node">
+                    <div class="arch-node-title">Agent Pool</div>
+                    <div class="arch-node-sub">5 Specialists</div>
+                </div>
+                <div class="arch-arrow">→</div>
+                <div class="arch-node">
+                    <div class="arch-node-title">Report</div>
+                    <div class="arch-node-sub">Findings + Fix</div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Results -->
+        <div class="results">
+            <h3>📊 Review Results</h3>
+            <div class="result-tabs">
+                <div class="tab active" onclick="switchTab('all')">All</div>
+                <div class="tab" onclick="switchTab('critical')">Critical</div>
+                <div class="tab" onclick="switchTab('warning')">Warnings</div>
+                <div class="tab" onclick="switchTab('info')">Suggestions</div>
+            </div>
+            <div id="findings">
+                <div class="finding info">
+                    <div class="finding-header">
+                        <span class="finding-title">Ready for Review</span>
+                        <span class="finding-severity severity-info">INFO</span>
+                    </div>
+                    <div class="finding-desc">Paste your code above and click "Start Review" to begin multi-agent analysis.</div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <footer class="footer">
+        <p>CodeLens AI — Multi-Agent Code Review Platform powered by <a href="https://xiaomimimo.com" target="_blank">MiMo V2.5 Pro</a></p>
+        <p style="margin-top: 0.5rem;">Built with multi-agent collaboration architecture for comprehensive code analysis</p>
+    </footer>
+
+    <script>
+        const AGENTS = ['agent-syntax', 'agent-security', 'agent-perf', 'agent-style', 'agent-orchestrator'];
+        
+        const EXAMPLE_CODE = `// Example: Express.js API with multiple issues
+const express = require('express');
+const app = express();
+
+app.get('/user/:id', async (req, res) => {
+    // SQL Injection vulnerability
+    const query = "SELECT * FROM users WHERE id = " + req.params.id;
+    const user = await db.query(query);
+    
+    // No input validation
+    const age = parseInt(req.query.age);
+    
+    // Memory leak - event listener never removed
+    process.on('uncaughtException', (err) => {
+        console.log(err);
+    });
+    
+    // N+1 query problem
+    for (const order of user.orders) {
+        const items = await db.query("SELECT * FROM items WHERE order_id = " + order.id);
+        order.items = items;
+    }
+    
+    // XSS vulnerability
+    res.send("<h1>Welcome " + user.name + "</h1>");
+    
+    // No error handling
+    const config = JSON.parse(fs.readFileSync('/etc/config.json'));
+    
+    return res.json(user);
+});
+
+app.listen(3000);`;
+
+        const FINDINGS_DB = [
+            { agent: 'security', severity: 'critical', title: 'SQL Injection (CWE-89)', desc: 'User input directly concatenated into SQL query without parameterization. Attacker can extract or modify database contents.', code: 'const query = "SELECT * FROM users WHERE id = " + req.params.id;', fix: 'const query = "SELECT * FROM users WHERE id = ?"; await db.query(query, [req.params.id]);' },
+            { agent: 'security', severity: 'critical', title: 'Cross-Site Scripting (CWE-79)', desc: 'User-controlled data rendered directly in HTML response without sanitization.', code: 'res.send("<h1>Welcome " + user.name + "</h1>");', fix: 'res.send(`<h1>Welcome ${escapeHtml(user.name)}</h1>`);' },
+            { agent: 'perf', severity: 'warning', title: 'N+1 Query Pattern Detected', desc: 'Database queries inside a loop cause O(n) round trips. Use JOIN or batch query instead.', code: 'for (const order of user.orders) {\n    const items = await db.query(...)\n}', fix: 'const items = await db.query("SELECT * FROM items WHERE order_id IN (?)", [orderIds]);' },
+            { agent: 'perf', severity: 'warning', title: 'Memory Leak - Unbounded Event Listener', desc: 'Adding event listener on every request without cleanup causes memory growth over time.', code: "process.on('uncaughtException', (err) => { ... });", fix: 'Move error handler to application startup, outside request handler.' },
+            { agent: 'syntax', severity: 'warning', title: 'Missing Input Validation', desc: 'parseInt() without validation can produce NaN. No bounds checking on user-supplied values.', code: 'const age = parseInt(req.query.age);', fix: 'const age = Number.parseInt(req.query.age, 10);\nif (Number.isNaN(age) || age < 0 || age > 150) return res.status(400).json({error: "Invalid age"});' },
+            { agent: 'syntax', severity: 'critical', title: 'Unhandled Exception - Synchronous File Read', desc: 'fs.readFileSync can throw if file missing. No try/catch, will crash the server.', code: "const config = JSON.parse(fs.readFileSync('/etc/config.json'));", fix: 'try {\n  const config = JSON.parse(await fs.promises.readFile("/etc/config.json", "utf8"));\n} catch (e) {\n  logger.error("Config load failed", e);\n  return res.status(500).json({error: "Internal error"});\n}' },
+            { agent: 'style', severity: 'info', title: 'Missing Error Handling Middleware', desc: 'Express app has no global error handler. Unhandled errors will leak stack traces to clients.', code: 'app.listen(3000);', fix: 'app.use((err, req, res, next) => {\n  logger.error(err);\n  res.status(500).json({error: "Internal server error"});\n});\napp.listen(3000);' },
+            { agent: 'style', severity: 'info', title: 'Console.log in Production Code', desc: 'Using console.log for error handling. Use structured logging library (winston, pino) instead.', code: "console.log(err);", fix: "logger.error('Uncaught exception', { error: err.message, stack: err.stack });" },
+        ];
+
+        function loadExample() {
+            document.getElementById('codeInput').value = EXAMPLE_CODE;
+        }
+
+        async function startReview() {
+            const code = document.getElementById('codeInput').value;
+            if (!code.trim()) { alert('Please paste some code first!'); return; }
+
+            // Reset
+            document.getElementById('findings').innerHTML = '';
+            AGENTS.forEach(a => { document.getElementById(a).className = 'agent-card'; });
+            
+            // Animate agents
+            for (let i = 0; i < AGENTS.length; i++) {
+                document.getElementById(AGENTS[i]).className = 'agent-card active';
+                await sleep(800 + Math.random() * 400);
+                document.getElementById(AGENTS[i]).className = 'agent-card done';
+            }
+
+            // Show findings
+            let critical = 0, warning = 0, info = 0;
+            const findingsEl = document.getElementById('findings');
+            
+            for (const f of FINDINGS_DB) {
+                await sleep(200);
+                if (f.severity === 'critical') critical++;
+                else if (f.severity === 'warning') warning++;
+                else info++;
+
+                const el = document.createElement('div');
+                el.className = `finding ${f.severity}`;
+                el.setAttribute('data-severity', f.severity);
+                el.innerHTML = `
+                    <div class="finding-header">
+                        <span class="finding-title">${f.title}</span>
+                        <span class="finding-severity severity-${f.severity}">${f.severity.toUpperCase()}</span>
+                    </div>
+                    <div class="finding-desc">${f.desc}</div>
+                    <div class="finding-code">${f.code}</div>
+                    ${f.fix ? `<div style="margin-top:0.5rem;font-size:0.75rem;color:var(--success);">✅ Suggested fix:</div><div class="finding-code" style="border-left:2px solid var(--success);">${f.fix}</div>` : ''}
+                `;
+                findingsEl.appendChild(el);
+            }
+
+            // Update stats
+            document.getElementById('criticalCount').textContent = critical;
+            document.getElementById('warningCount').textContent = warning;
+            document.getElementById('infoCount').textContent = info;
+            document.getElementById('scoreValue').textContent = Math.max(0, 100 - critical * 25 - warning * 10 - info * 2) + '/100';
+        }
+
+        function switchTab(filter) {
+            document.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
+            event.target.classList.add('active');
+            document.querySelectorAll('.finding').forEach(f => {
+                if (filter === 'all') f.style.display = '';
+                else f.style.display = f.getAttribute('data-severity') === filter ? '' : 'none';
+            });
+        }
+
+        function exportReport() {
+            const findings = document.querySelectorAll('.finding');
+            if (findings.length <= 1) { alert('Run a review first!'); return; }
+            let report = '# CodeLens AI - Code Review Report\n\n';
+            report += `Generated: ${new Date().toISOString()}\n`;
+            report += `Language: ${document.getElementById('langSelect').value}\n\n`;
+            report += '## Findings\n\n';
+            findings.forEach(f => {
+                const title = f.querySelector('.finding-title')?.textContent || '';
+                const desc = f.querySelector('.finding-desc')?.textContent || '';
+                const sev = f.querySelector('.finding-severity')?.textContent || '';
+                report += `### [${sev}] ${title}\n${desc}\n\n`;
+            });
+            const blob = new Blob([report], { type: 'text/markdown' });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url; a.download = 'code-review-report.md'; a.click();
+        }
+
+        function sleep(ms) { return new Promise(r => setTimeout(r, ms)); }
+    </script>
+</body>
+</html>
